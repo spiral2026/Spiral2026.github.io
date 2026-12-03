@@ -109,6 +109,7 @@ td.l{color:var(--mut)}td.n{white-space:nowrap;font-variant-numeric:tabular-nums;
 <label><span>Quantité (tubes)</span><input id="q" inputmode="numeric" autocomplete="off"></label>
 <label><span>Nuance</span><select id="nu"></select></label>
 <label><span>Matériau</span><select id="ty"></select></label>
+<label><span>Taux de chute (%)</span><input id="tc" inputmode="decimal" autocomplete="off" placeholder="0"></label>
 </div>
 <div class="chips">
 <label><input type="checkbox" id="on"><span>Tube noir</span></label>
@@ -138,7 +139,7 @@ td.l{color:var(--mut)}td.n{white-space:nowrap;font-variant-numeric:tabular-nums;
 </div>
 </section>
 </main>
-<div class="act" id="act-sim"><button class="btn g" id="cp">Copier le résumé</button><a class="btn w" id="wa" target="_blank" rel="noopener">WhatsApp</a></div>
+<div class="act" id="act-sim"><button class="btn g" id="clr" style="flex:0 0 auto">Vider</button><button class="btn g" id="cp">Copier le résumé</button><a class="btn w" id="wa" target="_blank" rel="noopener">WhatsApp</a></div>
 <div class="act" id="act-out" hidden><button class="btn" id="save" disabled>Enregistrer</button><button class="btn g" id="undo" disabled>Annuler</button></div>
 <div id="cpm" hidden></div>
 <script type="application/json" id="state">{"updated":"2026-12-03","rows":[[24,1,1,0],[26,0,0,0],[28,0,1,0],[30,0,0,0],[32,1,1,0],[36,0,1,0],[40,1,1,1],[42,0,0,0],[44,0,0,0],[48,1,1,1],[50,0,0,0],[52,0,1,0],[56,1,1,0],[60,0,0,1],[64,1,1,1],[66,0,0,0],[68,0,1,0],[72,0,1,1],[76,0,1,0],[80,1,1,1],[84,0,1,0],[88,0,1,0],[96,0,1,0],[100,1,1,1],[120,1,0,0],[126,1,0,0],[128,1,0,1]]}</script>
@@ -166,11 +167,11 @@ const CONS=[
  ['Fil de soudage',['S2Si - Ø3,2 mm (400 Kg)'],5000,'kg','wt',400],
  ['Fil de soudage',['S2Si - Ø4,0 mm (400 Kg)'],10000,'kg','wt',400],
  ['Flux en poudre',['ELIFLUX BFB'],10000,'kg','wt',25]];
-function consommables(D,t,l,q){
+function consommables(D,t,l,q,fac=1){
   if(t===null||l===null||q===null)return null;
   const k={w:(D*l*q)/(REF.d*REF.l*REF.q)};k.wt=k.w*t/REF.t;
   k.m=((D-t)*t*l*q)/((REF.d-REF.t)*REF.t*REF.l*REF.q);
-  return {k,rows:CONS.map(([desc,codes,qr,u,b,r])=>({desc,codes,u,q:Math.max(r,Math.ceil(qr*k[b]/r-1e-9)*r)}))};
+  return {k,rows:CONS.map(([desc,codes,qr,u,b,r])=>({desc,codes,u,q:Math.max(r,Math.ceil(qr*k[b]*fac/r-1e-9)*r)}))};
 }
 const num=v=>{v=String(v).trim().replace(',','.');return v===''||isNaN(+v)?null:+v};
 const fr=(v,d)=>v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -184,7 +185,7 @@ let dirty=false;
 $('nu').innerHTML=NUANCES.map(n=>`<option>${n}</option>`).join('');
 $('ty').innerHTML=TYPES.map(t=>`<option value="${t[0]}">${t[0]}</option>`).join('');
 const OPTS=Object.keys(OPTN);
-const F=['d','e','l','q','nu','ty',...OPTS];
+const F=['d','e','l','q','nu','ty','tc',...OPTS];
 const DEF={d:'1800',e:'15',l:'12',q:'68',nu:'S355JR',ty:'LAC',on:true};
 let mem={};try{mem=JSON.parse(localStorage.getItem('mf-sim')||'{}')}catch(_){}
 for(const k of F){const v=k in mem?mem[k]:DEF[k];if($(k).type==='checkbox')$(k).checked=!!v;else if(v!==undefined)$(k).value=v}
@@ -206,11 +207,13 @@ function calc(){
   const st={};for(const k of F)st[k]=$(k).type==='checkbox'?$(k).checked:$(k).value;
   try{localStorage.setItem('mf-sim',JSON.stringify(st))}catch(_){}
   $('d').classList.toggle('bad',d!==null&&out(d,CAP.d));$('e').classList.toggle('bad',e!==null&&out(e,CAP.e));$('l').classList.toggle('bad',l!==null&&out(l,CAP.l));
-  if(d===null){$('top').innerHTML='<div class="des">Saisir un diamètre</div>';$('det').innerHTML='';txt='';return}
+  if(d===null){$('top').innerHTML='<div class="des">Saisir un diamètre</div>';$('det').innerHTML='';txt='';$('cpt').value='';$('wa').href='https://wa.me/';return}
   const big=d>2540;
   const D=big?Math.round(d):nearest(NORME.map(x=>x[0]),d);
   const nrow=NORME.find(x=>x[0]===D);
   const statut=big?'Hors EN 10220 – Ø demandé conservé (sur accord client)':ST[nrow[2]];
+  const pc=v=>{const x=num(v);return x===null||x<0?0:Math.min(x,100)};
+  const tcv=pc($('tc').value),fac=1+tcv/100;
   const errs=[];
   if(out(d,CAP.d))errs.push('Ø hors 610–3200 mm');
   if(e!==null&&out(e,CAP.e))errs.push('Épaisseur hors 6,3–25,4 mm');
@@ -229,7 +232,7 @@ function calc(){
   const head=C||A;
   const Dtxt=fr(D,big?0:1).replace(/,0$/,'');
   const nOk=T.filter(m=>m.ok).length;
-  const c=consommables(d,e,l,q);
+  const c=consommables(d,e,l,q,fac);
   const near=m=>`${m.lo===null?'—':fr(m.lo,0)} ↓ / ${m.hi===null?'—':fr(m.hi,0)} ↑`;
 
   const dTxt=fr(d,d%1?1:0);
@@ -240,6 +243,7 @@ function calc(){
    <div><b>${cell(C,'kg',1)}</b><span>masse (kg/m)</span></div>
    <div class="${errs.length?'ko':'ok'}"><b>${errs.length?'✖ Hors':'✔ OK'}</b><span>capacité machine</span></div>
   </div>
+  ${fac>1&&C&&C.tg!==null?`<div class="alert" style="background:var(--bg)">Tonnage à prévoir (chute ${fr(tcv,1).replace(/,0$/,'')} %) : <b style="white-space:nowrap">${fr(C.tg*fac,2)} t</b></div>`:''}
   ${errs.length?`<div class="alert a-ko">✖ ${esc(errs.join(' ; '))}</div>`:''}
   <div class="lab" style="margin-top:8px">OUTILLAGE POUR Ø ${dTxt} MM</div>
   <div class="mach">${T.map(m=>`<div class="m ${m.ok?'y':''}"><b>${m.ok?'✔':'✖'} ${m.name}</b><span>${m.ok?'Outillage '+m.inch+'"':'Ø équipés proches : '+near(m)}</span></div>`).join('')}</div>
@@ -255,27 +259,24 @@ function calc(){
   <tr><td class="l">Tonnage global (t)</td><td class="n">${cell(A,'tg',2)}</td><td class="n">${cell(C,'tg',2)}</td></tr></tbody></table>
   <p class="note">Norme : ${esc(A?A.des:'—')}<br>Client : ${esc(C?C.des:'—')}<br>Tonnage norme calculé avec le Ø et l’épaisseur normalisés.</p>`;
   const cons=c?`<table class="cs"><thead><tr><th>Code produit / désignation</th><th>Qté</th></tr></thead><tbody>${c.rows.map(r=>`<tr><td><b>${r.codes.map(esc).join(' · ')}</b><small>${esc(r.desc)}${r.codes.length>1?' – quantité par code':''}</small></td><td class="n">${r.q.toLocaleString('fr-FR')} ${r.u}</td></tr>`).join('')}</tbody></table>
-  <p class="note">Prorata de la commande de référence 117 tubes DN1400 (Ø1422) × 15 mm × 12 m : soudure × épaisseur ×${fr(c.k.wt,2)} · soudure ×${fr(c.k.w,2)} · tonnage ×${fr(c.k.m,2)}. Fil arrondi par bobine de 400 kg, flux par 25 kg. Calcul sur la demande client.</p>`:'<p class="msg">Compléter épaisseur, longueur et quantité.</p>';
+  <p class="note">Prorata de la commande de référence 117 tubes DN1400 (Ø1422) × 15 mm × 12 m : soudure × épaisseur ×${fr(c.k.wt,2)} · soudure ×${fr(c.k.w,2)} · tonnage ×${fr(c.k.m,2)}. ${fac>1?'Chute incluse ×'+fr(fac,3)+'. ':''}Fil arrondi par bobine de 400 kg, flux par 25 kg. Calcul sur la demande client.</p>`:'<p class="msg">Compléter épaisseur, longueur et quantité.</p>';
   const fil=c?c.rows.filter(r=>r.desc==='Fil de soudage').reduce((s,r)=>s+r.q,0):0;
   $('det').innerHTML=sec('comp','Proposition norme',`Ø ${Dtxt} × ${A?fr(A.t,1):'—'} mm · ${cell(A,'tg',2)} t`,comp,false)
     +sec('cons','Consommables SWP',c?`fil ${fil.toLocaleString('fr-FR')} kg · flux ${c.rows[5].q.toLocaleString('fr-FR')} kg`:'',cons,true);
 
   const sp=x=>String(x).replace(/[  ]/g,' ');
   const n=(v,dg)=>v===null||v===undefined?'?':sp(fr(v,dg===undefined?(v%1?(String(v).split('.')[1]||'').length:0):dg));
-  const opts=OPTS.filter(k=>k!=='on'&&$(k).checked).map(k=>OPTN[k]);
-  const miss=T.filter(m=>!m.ok).map(m=>m.name),have=T.filter(m=>m.ok).map(m=>m.name);
-  const sameNorme=A&&C&&Math.abs(D-d)<0.05&&A.t===C.t;
+  const TOOL={oc:'b',oh:'h',oe:'e'};
+  const optTxt=OPTS.filter(k=>k!=='on'&&$(k).checked).map(k=>{const m=TOOL[k]&&T.find(x=>x.k===TOOL[k]);return OPTN[k]+(m?(m.ok?' (disponible)':' (outillage manquant)'):'')});
   const L=[`Spirale | Ø ${n(d)} × ${n(e)} mm × ${n(l)} m | ${nu} ${ty}`,
     `${q??'?'} tubes · ${sp(cell(C,'tg',2))} t · ${sp(cell(C,'tu',3))} t/tube · ${sp(cell(C,'kg',1))} kg/m`,
-    `Capacité machine ${errs.length?'HORS ('+errs.join(' ; ')+')':'OK'} · ${opts.length?opts.join(', '):'Aucune option'}`,
-    miss.length?`Outillage manquant · ${miss.join(', ')}${have.length?' | Disponible · '+have.join(', '):''}`:`Outillage disponible · ${have.join(', ')}`,
-    ...(warns.length?['⚠ '+warns.join(' ; ')]:[]),
-    sameNorme?`Conforme EN 10220 · ${statut}`:`Variante EN 10220 · Ø ${sp(Dtxt)} × ${A?n(A.t,A.t%1?1:0):'?'} mm × ${n(l)} m · ${sp(cell(A,'tg',2))} t · À valider`];
+    ...(fac>1&&C&&C.tg!==null?[`Chute ${n(tcv)} % · Tonnage à prévoir ${sp(fr(C.tg*fac,2))} t`]:[]),
+    `Capacité machine ${errs.length?'HORS ('+errs.join(' ; ')+')':'OK'} · ${optTxt.length?optTxt.join(', '):'Aucune option'}`];
   if(c){
     const by=code=>c.rows.find(r=>r.codes.includes(code));
     const pl=by('SNHQ190704S TP2135C'),pa=by('F501'),bu=by('Ø3,2 mm'),f3=by('S2Si - Ø3,2 mm (400 Kg)'),f4=by('S2Si - Ø4,0 mm (400 Kg)'),fx=by('ELIFLUX BFB');
     const k=v=>sp(v.toLocaleString('fr-FR'));
-    L.push('','Consommables SWP','',
+    L.push('',`Consommables SWP${fac>1?' (chute incluse)':''} :`,
       `* Plaquettes SNHQ190704S TP2135C · ${k(pl.q)} pcs`,
       `* Plasma ${pa.codes.join(', ')} · ${k(pa.q)} pcs/réf.`,
       `* Buses Ø 3,2 et Ø 4,0 mm · ${k(bu.q)} pcs/diamètre`,
@@ -288,6 +289,7 @@ function calc(){
 }
 $('det').addEventListener('toggle',ev=>{const d=ev.target;if(d.dataset&&d.dataset.id){openSec[d.dataset.id]=d.open;try{localStorage.setItem('mf-open',JSON.stringify(openSec))}catch(_){}}},true);
 for(const k of F)$(k).addEventListener($(k).tagName==='INPUT'&&$(k).type!=='checkbox'?'input':'change',calc);
+$('clr').addEventListener('click',()=>{for(const k of ['d','e','l','q'])$(k).value='';for(const k of OPTS)$(k).checked=false;calc();scrollTo(0,0);$('d').focus()});
 let tmo;const toast=m=>{const t=$('cpm');t.textContent=m;t.hidden=false;clearTimeout(tmo);tmo=setTimeout(()=>t.hidden=true,3500)};
 $('cp').addEventListener('click',async()=>{
   try{await navigator.clipboard.writeText(txt);toast('Résumé copié ✔');return}catch(_){}
