@@ -41,6 +41,7 @@ input:focus,select:focus,button:focus-visible,a:focus-visible{outline:2px solid 
 .chips span{display:inline-flex;align-items:center;height:32px;padding:0 10px;border-radius:16px;border:1.5px solid var(--line);font-size:13px;font-weight:600;color:var(--mut);cursor:pointer;user-select:none}
 .chips input:checked+span{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .chips input:focus-visible+span{outline:2px solid var(--red)}
+.lab{font-size:10.5px;font-weight:800;color:var(--mut);letter-spacing:.02em;margin-bottom:2px}
 .des{font-weight:800;font-size:14px;line-height:1.25;overflow-wrap:anywhere;margin-bottom:6px}
 .kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .kpi div{background:var(--bg);border-radius:8px;padding:6px 7px}
@@ -211,58 +212,61 @@ function calc(){
   const nrow=NORME.find(x=>x[0]===D);
   const statut=big?'Hors EN 10220 – Ø demandé conservé (sur accord client)':ST[nrow[2]];
   const errs=[];
-  if(out(D,CAP.d))errs.push('Ø hors 610–3200 mm');
+  if(out(d,CAP.d))errs.push('Ø hors 610–3200 mm');
   if(e!==null&&out(e,CAP.e))errs.push('Épaisseur hors 6,3–25,4 mm');
   if(l!==null&&out(l,CAP.l))errs.push('Longueur hors 8–16 m');
   const eN=e===null?null:nearest(EP,e);
-  const dl=out(D,CAP.d)||(l!==null&&out(l,CAP.l));
-  const horsN=dl||(eN!==null&&out(eN,CAP.e)),horsC=dl||(e!==null&&out(e,CAP.e));
-  const col=t=>{if(t===null)return null;const kg=(D-t)*t*0.02466;const tu=l===null?null:kg*l/1000;
+  const lo_=l!==null&&out(l,CAP.l);
+  const horsN=out(D,CAP.d)||lo_||(eN!==null&&out(eN,CAP.e)),horsC=out(d,CAP.d)||lo_||(e!==null&&out(e,CAP.e));
+  const col=(t,Dx)=>{if(t===null)return null;const kg=(Dx-t)*t*0.02466;const tu=l===null?null:kg*l/1000;
     return{t,kg,tu,lt:l!==null&&q!==null?l*q:null,tg:tu!==null&&q!==null?tu*q:null,
-      des:l===null?'Compléter la longueur':`TUBE SPIRAL ${nu.slice(0,4).toUpperCase()} ${ty} ${Math.round(D)} X ${String(t)} X ${Math.round(l*1000)}`}};
-  const A=col(eN),C=col(e);
+      des:l===null?'Compléter la longueur':`TUBE SPIRAL ${nu.slice(0,4).toUpperCase()} ${ty} ${Math.round(Dx)} X ${String(t)} X ${Math.round(l*1000)}`}};
+  const A=col(eN,D),C=col(e,d);
   const cell=(o,f,dg)=>o&&o[f]!==null?fr(o[f],dg):'—';
-  const ecart=D-d;
-  const T=tooling(D);
+  const ecart=D-d;const _u=0;
+  const T=tooling(d);
   const warns=T.filter(m=>$(m.opt).checked&&!m.ok).map(m=>m.warn);
   const head=C||A;
   const Dtxt=fr(D,big?0:1).replace(/,0$/,'');
   const nOk=T.filter(m=>m.ok).length;
-  const c=consommables(D,e!==null?e:eN,l,q);
+  const c=consommables(d,e,l,q);
   const near=m=>`${m.lo===null?'—':fr(m.lo,0)} ↓ / ${m.hi===null?'—':fr(m.hi,0)} ↑`;
 
-  $('top').innerHTML=`<div class="des">${esc(head?head.des:'Compléter l’épaisseur')}</div>
+  const dTxt=fr(d,d%1?1:0);
+  $('top').innerHTML=`<div class="lab">DEMANDE CLIENT</div><div class="des">${esc(C?C.des:'Compléter l’épaisseur')}</div>
   <div class="kpi">
-   <div><b>${cell(C,'tg',1)}</b><span>t · demande client</span></div>
-   <div><b>${cell(A,'tg',1)}</b><span>t · norme (${A?fr(A.t,1):'—'} mm)</span></div>
-   <div><b>${Dtxt}</b><span>Ø retenu${big?'':' · '+nrow[1]+'"'}</span></div>
+   <div><b>${cell(C,'tg',2)}</b><span>tonnage global (t)</span></div>
+   <div><b>${cell(C,'tu',3)}</b><span>tonnage / tube (t)</span></div>
+   <div><b>${cell(C,'kg',1)}</b><span>masse (kg/m)</span></div>
    <div class="${errs.length?'ko':'ok'}"><b>${errs.length?'✖ Hors':'✔ OK'}</b><span>capacité machine</span></div>
   </div>
   ${errs.length?`<div class="alert a-ko">✖ ${esc(errs.join(' ; '))}</div>`:''}
-  <div class="mach">${T.map(m=>`<div class="m ${m.ok?'y':''}"><b>${m.ok?'✔':'✖'} ${m.name}</b><span>${m.ok?'Outillage '+m.inch+'"':'Proche : '+near(m)}</span></div>`).join('')}</div>
+  <div class="lab" style="margin-top:8px">OUTILLAGE POUR Ø ${dTxt} MM</div>
+  <div class="mach">${T.map(m=>`<div class="m ${m.ok?'y':''}"><b>${m.ok?'✔':'✖'} ${m.name}</b><span>${m.ok?'Outillage '+m.inch+'"':'Ø équipés proches : '+near(m)}</span></div>`).join('')}</div>
   ${warns.length?`<div class="alert a-wa">⚠ ${esc(warns.join(' ; '))}</div>`:''}`;
 
   const sec=(id,title,sum,body,def)=>`<details data-id="${id}" ${isOpen(id,def)?'open':''}><summary>${title}<em>${sum}</em></summary><div class="dbody">${body}</div></details>`;
-  const comp=`<dl class="kv"><dt>Statut norme</dt><dd>${esc(statut)}</dd><dt>Pouces · DN</dt><dd>${big?'—':nrow[1]+'" · DN '+nrow[1]*25}</dd><dt>Écart Ø / demande</dt><dd>${ecart>0?'+':''}${fr(ecart,1)} mm (${ecart>0?'+':''}${fr(ecart/d*100,1)} %)</dd></dl>
+  const comp=`<dl class="kv"><dt>Ø normalisé EN 10220</dt><dd>${Dtxt} mm</dd><dt>Statut norme</dt><dd>${esc(statut)}</dd><dt>Pouces · DN</dt><dd>${big?'—':nrow[1]+'" · DN '+nrow[1]*25}</dd><dt>Écart Ø norme / client</dt><dd>${ecart>0?'+':''}${fr(ecart,1)} mm (${ecart>0?'+':''}${fr(ecart/d*100,1)} %)</dd></dl>
   <table><thead><tr><th></th><th style="color:${horsN?'var(--red)':'var(--ok)'}">Norme${horsN?' ✖':''}</th><th style="color:${horsC?'var(--red)':'var(--wa)'}">Client${horsC?' ✖':''}</th></tr></thead><tbody>
   <tr><td class="l">Épaisseur (mm)</td><td class="n">${cell(A,'t',1)}</td><td class="n">${cell(C,'t',1)}</td></tr>
   <tr><td class="l">Masse (kg/m)</td><td class="n">${cell(A,'kg',1)}</td><td class="n">${cell(C,'kg',1)}</td></tr>
   <tr><td class="l">Tonnage / tube (t)</td><td class="n">${cell(A,'tu',3)}</td><td class="n">${cell(C,'tu',3)}</td></tr>
   <tr><td class="l">Longueur totale (m)</td><td class="n">${cell(A,'lt',0)}</td><td class="n">${cell(C,'lt',0)}</td></tr>
   <tr><td class="l">Tonnage global (t)</td><td class="n">${cell(A,'tg',2)}</td><td class="n">${cell(C,'tg',2)}</td></tr></tbody></table>
-  <p class="note">Norme : ${esc(A?A.des:'—')}<br>Client : ${esc(C?C.des:'—')}</p>`;
+  <p class="note">Norme : ${esc(A?A.des:'—')}<br>Client : ${esc(C?C.des:'—')}<br>Tonnage norme calculé avec le Ø et l’épaisseur normalisés.</p>`;
   const cons=c?`<table class="cs"><thead><tr><th>Code produit / désignation</th><th>Qté</th></tr></thead><tbody>${c.rows.map(r=>`<tr><td><b>${r.codes.map(esc).join(' · ')}</b><small>${esc(r.desc)}${r.codes.length>1?' – quantité par code':''}</small></td><td class="n">${r.q.toLocaleString('fr-FR')} ${r.u}</td></tr>`).join('')}</tbody></table>
-  <p class="note">Prorata de la commande de référence 117 tubes DN1400 (Ø1422) × 15 mm × 12 m : soudure × épaisseur ×${fr(c.k.wt,2)} · soudure ×${fr(c.k.w,2)} · tonnage ×${fr(c.k.m,2)}. Fil arrondi par bobine de 400 kg, flux par 25 kg. Épaisseur de la demande client.</p>`:'<p class="msg">Compléter épaisseur, longueur et quantité.</p>';
+  <p class="note">Prorata de la commande de référence 117 tubes DN1400 (Ø1422) × 15 mm × 12 m : soudure × épaisseur ×${fr(c.k.wt,2)} · soudure ×${fr(c.k.w,2)} · tonnage ×${fr(c.k.m,2)}. Fil arrondi par bobine de 400 kg, flux par 25 kg. Calcul sur la demande client.</p>`:'<p class="msg">Compléter épaisseur, longueur et quantité.</p>';
   const fil=c?c.rows.filter(r=>r.desc==='Fil de soudage').reduce((s,r)=>s+r.q,0):0;
-  $('det').innerHTML=sec('comp','Norme & comparatif',esc(ST[nrow?.[2]]?(nrow[2]==='P'?'Série principale':nrow[2]==='I'?'Intermédiaire':'Hors norme'):'Hors norme')+` · écart ${ecart>0?'+':''}${fr(ecart,0)} mm`,comp,false)
+  $('det').innerHTML=sec('comp','Proposition norme',`Ø ${Dtxt} × ${A?fr(A.t,1):'—'} mm · ${cell(A,'tg',2)} t`,comp,false)
     +sec('cons','Consommables SWP',c?`fil ${fil.toLocaleString('fr-FR')} kg · flux ${c.rows[5].q.toLocaleString('fr-FR')} kg`:'',cons,true);
 
   const opts=OPTS.filter(k=>$(k).checked).map(k=>OPTN[k]);
-  txt=[`Demande : Ø ${d} mm × ${e??'?'} mm × ${l??'?'} m × ${q??'?'} tubes – ${nu} ${ty}`,
-    `Capacité : ${errs.length?'HORS – '+errs.join(' ; '):'OK'}`,`Norme : ${statut}`,
-    `Proposition norme : ${A?A.des:'—'} – ${cell(A,'tg',2)} t`,`Demande client : ${C?C.des:'—'} – ${cell(C,'tg',2)} t`,
+  txt=[`Demande : Ø ${fr(d,d%1?1:0)} mm × ${e===null?'?':fr(e,e%1?1:0)} mm × ${l===null?'?':fr(l,l%1?2:0)} m × ${q??'?'} tubes – ${nu} ${ty}`,
+    `Désignation : ${C?C.des:'—'}`,`Tonnage : ${cell(C,'tg',2)} t (${cell(C,'tu',3)} t/tube – ${cell(C,'kg',1)} kg/m)`,
+    `Capacité machine : ${errs.length?'HORS – '+errs.join(' ; '):'OK'}`,
     'Options : '+(opts.join(', ')||'aucune'),
-    ...T.map(m=>`${m.name} : ${m.ok?'disponible':'pas d’outillage'}`),...(warns.length?['⚠ '+warns.join(' ; ')]:[]),
+    `Outillage pour Ø ${fr(d,d%1?1:0)} mm :`,...T.map(m=>`- ${m.name} : ${m.ok?'disponible':'pas d’outillage'}`),...(warns.length?['⚠ '+warns.join(' ; ')]:[]),
+    '',`Proposition norme : ${A?A.des:'—'} – ${cell(A,'tg',2)} t (${statut})`,
     ...(c?['','Consommables SWP :',...c.rows.flatMap(r=>r.codes.map(cd=>`- ${cd} – ${r.desc} : ${r.q.toLocaleString('fr-FR')} ${r.u}`))]:[])].join('\n');
   $('wa').href='https://wa.me/?text='+encodeURIComponent(txt);
   $('cpt').value=txt;
