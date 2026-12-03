@@ -260,14 +260,29 @@ function calc(){
   $('det').innerHTML=sec('comp','Proposition norme',`Ø ${Dtxt} × ${A?fr(A.t,1):'—'} mm · ${cell(A,'tg',2)} t`,comp,false)
     +sec('cons','Consommables SWP',c?`fil ${fil.toLocaleString('fr-FR')} kg · flux ${c.rows[5].q.toLocaleString('fr-FR')} kg`:'',cons,true);
 
-  const opts=OPTS.filter(k=>$(k).checked).map(k=>OPTN[k]);
-  txt=[`Demande : Ø ${fr(d,d%1?1:0)} mm × ${e===null?'?':fr(e,e%1?1:0)} mm × ${l===null?'?':fr(l,l%1?2:0)} m × ${q??'?'} tubes – ${nu} ${ty}`,
-    `Désignation : ${C?C.des:'—'}`,`Tonnage : ${cell(C,'tg',2)} t (${cell(C,'tu',3)} t/tube – ${cell(C,'kg',1)} kg/m)`,
-    `Capacité machine : ${errs.length?'HORS – '+errs.join(' ; '):'OK'}`,
-    'Options : '+(opts.join(', ')||'aucune'),
-    `Outillage pour Ø ${fr(d,d%1?1:0)} mm :`,...T.map(m=>`- ${m.name} : ${m.ok?'disponible':'pas d’outillage'}`),...(warns.length?['⚠ '+warns.join(' ; ')]:[]),
-    '',`Proposition norme : ${A?A.des:'—'} – ${cell(A,'tg',2)} t (${statut})`,
-    ...(c?['','Consommables SWP :',...c.rows.flatMap(r=>r.codes.map(cd=>`- ${cd} – ${r.desc} : ${r.q.toLocaleString('fr-FR')} ${r.u}`))]:[])].join('\n');
+  const sp=x=>String(x).replace(/[  ]/g,' ');
+  const n=(v,dg)=>v===null||v===undefined?'?':sp(fr(v,dg===undefined?(v%1?(String(v).split('.')[1]||'').length:0):dg));
+  const opts=OPTS.filter(k=>k!=='on'&&$(k).checked).map(k=>OPTN[k]);
+  const miss=T.filter(m=>!m.ok).map(m=>m.name),have=T.filter(m=>m.ok).map(m=>m.name);
+  const sameNorme=A&&C&&Math.abs(D-d)<0.05&&A.t===C.t;
+  const L=[`Spirale | Ø ${n(d)} × ${n(e)} mm × ${n(l)} m | ${nu} ${ty}`,
+    `${q??'?'} tubes · ${sp(cell(C,'tg',2))} t · ${sp(cell(C,'tu',3))} t/tube · ${sp(cell(C,'kg',1))} kg/m`,
+    `Capacité machine ${errs.length?'HORS ('+errs.join(' ; ')+')':'OK'} · ${opts.length?opts.join(', '):'Aucune option'}`,
+    miss.length?`Outillage manquant · ${miss.join(', ')}${have.length?' | Disponible · '+have.join(', '):''}`:`Outillage disponible · ${have.join(', ')}`,
+    ...(warns.length?['⚠ '+warns.join(' ; ')]:[]),
+    sameNorme?`Conforme EN 10220 · ${statut}`:`Variante EN 10220 · Ø ${sp(Dtxt)} × ${A?n(A.t,A.t%1?1:0):'?'} mm × ${n(l)} m · ${sp(cell(A,'tg',2))} t · À valider`];
+  if(c){
+    const by=code=>c.rows.find(r=>r.codes.includes(code));
+    const pl=by('SNHQ190704S TP2135C'),pa=by('F501'),bu=by('Ø3,2 mm'),f3=by('S2Si - Ø3,2 mm (400 Kg)'),f4=by('S2Si - Ø4,0 mm (400 Kg)'),fx=by('ELIFLUX BFB');
+    const k=v=>sp(v.toLocaleString('fr-FR'));
+    L.push('','Consommables SWP','',
+      `* Plaquettes SNHQ190704S TP2135C · ${k(pl.q)} pcs`,
+      `* Plasma ${pa.codes.join(', ')} · ${k(pa.q)} pcs/réf.`,
+      `* Buses Ø 3,2 et Ø 4,0 mm · ${k(bu.q)} pcs/diamètre`,
+      `* Fil S2Si Ø 3,2 mm · ${k(f3.q)} kg (${f3.q/400} bobines) | Ø 4,0 mm · ${k(f4.q)} kg (${f4.q/400} bobines)`,
+      `* Flux ELIFLUX BFB · ${k(fx.q)} kg`);
+  }
+  txt=L.join('\n');
   $('wa').href='https://wa.me/?text='+encodeURIComponent(txt);
   $('cpt').value=txt;
 }
